@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: 🔒 Report a Security Vulnerability
+    url: https://github.com/processing/processing4/security/advisories/new
+    about: Please report security vulnerabilities privately, not as a public issue. See SECURITY.md.
   - name: 🌐 Processing Website Issues
     url: https://github.com/processing/processing-website/issues
     about: Report issues with the processing.org website here.
