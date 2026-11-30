@@ -32,7 +32,7 @@ Security fixes are made against the `main` branch and shipped in the next Proces
 | Latest 4.x release            | :white_check_mark: |
 | Older 4.x releases            | :x:                |
 | 3.x and earlier               | :x:                |
-| `libprocessing` (experimental) | Best effort        |
+| 5.0 (beta) | Best effort        |
 
 If you are on an older version, please update to the [latest release](https://processing.org/download) before reporting.
 
@@ -57,7 +57,6 @@ This policy covers the code in this repository, including:
 - The Contribution Manager and update checker, which download content from `processing.org` servers
 - The Processing `core` library and Java mode, as published to Maven Central and the Gradle Plugin Portal
 - The release and build pipeline in `.github/workflows`
-- `libprocessing` and its Python package (`mewnala`)
 
 ### Out of Scope
 
