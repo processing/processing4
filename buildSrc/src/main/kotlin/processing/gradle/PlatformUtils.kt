@@ -1,6 +1,7 @@
 package processing.gradle
 
 import org.gradle.api.GradleException
+import java.io.File
 
 object PlatformUtils {
     data class Platform(
@@ -47,7 +48,12 @@ object PlatformUtils {
     }
 
     fun getCargoPath(): String {
-        return System.getenv("CARGO_HOME")?.let { "$it/bin/cargo" }
-            ?: "${System.getProperty("user.home")}/.cargo/bin/cargo"
+        val cargoHome = System.getenv("CARGO_HOME")
+            ?: "${System.getProperty("user.home")}/.cargo"
+        val exe = if (System.getProperty("os.name").lowercase().contains("win")) "cargo.exe" else "cargo"
+        val cargo = File(cargoHome, "bin/$exe")
+        // rustup installed via Homebrew (e.g. GitHub's macOS runner images) doesn't
+        // create $CARGO_HOME/bin/cargo, so fall back to resolving cargo from PATH.
+        return if (cargo.exists()) cargo.path else "cargo"
     }
 }
