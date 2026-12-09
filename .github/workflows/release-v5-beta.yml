@@ -1,0 +1,303 @@
+name: 5.0 Beta Releases
+# Tag a commit on main with processing-<revision>-5.0.0-beta<N>.
+# Betas publish desktop downloads only, as GitHub prereleases, never Latest.
+on:
+  push:
+    tags:
+      - 'processing-*-5.0.0-beta*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-beta-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      revision: ${{ steps.tag_info.outputs.revision }}
+      version: ${{ steps.tag_info.outputs.version }}
+      asset_version: ${{ steps.tag_info.outputs.asset_version }}
+      release_title: ${{ steps.tag_info.outputs.release_title }}
+    steps:
+      - name: Checkout release source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate beta tag and source
+        id: tag_info
+        shell: bash
+        run: |
+          if [[ ! "$GITHUB_REF_NAME" =~ ^processing-([0-9]+)-(5\.0\.0)-beta([1-9][0-9]*)$ ]]; then
+            echo "::error::Expected processing-<revision>-5.0.0-beta<N>, with N starting at 1"
+            exit 1
+          fi
+          REVISION="${BASH_REMATCH[1]}"
+          VERSION="${BASH_REMATCH[2]}"
+          BETA="${BASH_REMATCH[3]}"
+
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::Beta release tags must point to a commit on main"
+            exit 1
+          fi
+          if ! grep -Fxq "version=$VERSION" gradle.properties; then
+            echo "::error::The beta tag version must match gradle.properties"
+            exit 1
+          fi
+
+          # Installer versions stay numeric. Beta numbers identify releases and assets.
+          echo "revision=$REVISION" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "asset_version=${VERSION}-beta${BETA}" >> "$GITHUB_OUTPUT"
+          echo "release_title=Processing 5.0 Beta ${BETA}" >> "$GITHUB_OUTPUT"
+
+  test:
+    name: Test beta release
+    runs-on: ubuntu-latest
+    needs: version
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Processing
+        uses: ./.github/actions/setup
+
+      - name: Test with Gradle
+        run: ./gradlew test
+        env:
+          ORG_GRADLE_PROJECT_version: ${{ needs.version.outputs.version }}
+          ORG_GRADLE_PROJECT_group: ${{ vars.GRADLE_GROUP }}
+          ORG_GRADLE_PROJECT_revision: ${{ needs.version.outputs.revision }}
+
+  release-windows:
+    name: (windows/${{ matrix.arch }}) Package Processing Beta
+    runs-on: ${{ matrix.os }}
+    needs: [version, test]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            os: windows-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Processing
+        uses: ./.github/actions/setup
+
+      - name: Build with Gradle
+        run: ./gradlew packageDistributionForCurrentOS
+        env:
+          ORG_GRADLE_PROJECT_version: ${{ needs.version.outputs.version }}
+          ORG_GRADLE_PROJECT_group: ${{ vars.GRADLE_GROUP }}
+          ORG_GRADLE_PROJECT_revision: ${{ needs.version.outputs.revision }}
+
+      - name: Sign files with Trusted Signing
+        uses: azure/trusted-signing-action@v0
+        with:
+          azure-tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          azure-client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: https://eus.codesigning.azure.net/
+          trusted-signing-account-name: ${{ secrets.AZURE_SIGNING_ACCOUNT_NAME }}
+          certificate-profile-name: ${{ secrets.AZURE_CERTIFICATE_PROFILE_NAME }}
+          files-folder: app/build/compose/binaries/main/msi
+          files-folder-filter: msi
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Stage release assets
+        shell: bash
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          ASSET_VERSION: ${{ needs.version.outputs.asset_version }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          mkdir -p release-assets
+          cp "app/build/compose/binaries/main/Processing-${VERSION}.zip" "release-assets/processing-${ASSET_VERSION}-windows-${ARCH}-portable.zip"
+          cp "app/build/compose/binaries/main/msi/Processing-${VERSION}.msi" "release-assets/processing-${ASSET_VERSION}-windows-${ARCH}.msi"
+
+      - name: Upload beta build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: beta-windows-${{ matrix.arch }}
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 7
+
+  release-macos:
+    name: (macOS/${{ matrix.arch }}) Package Processing Beta
+    runs-on: macos-latest
+    needs: [version, test]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            rust_host: x86_64-apple-darwin
+            native_arch: x86_64
+          - arch: aarch64
+            rust_host: aarch64-apple-darwin
+            native_arch: arm64
+    steps:
+      - name: Install Certificates for Code Signing
+        uses: apple-actions/import-codesign-certs@v3
+        with:
+          p12-file-base64: ${{ secrets.CERTIFICATES_P12 }}
+          p12-password: ${{ secrets.CERTIFICATES_P12_PASSWORD }}
+
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Processing
+        uses: ./.github/actions/setup
+        with:
+          arch: ${{ matrix.arch }}
+
+      # The DMG task uses ARM Homebrew, so both variants run on Apple Silicon.
+      # Select the matching Rust host toolchain for the Intel JVM under Rosetta.
+      - name: Install matching Rust toolchain
+        env:
+          RUST_HOST: ${{ matrix.rust_host }}
+        run: rustup toolchain install "stable-${RUST_HOST}" --profile minimal
+
+      - name: Build with Gradle
+        run: ./gradlew packageDistributionForCurrentOS
+        env:
+          RUSTUP_TOOLCHAIN: stable-${{ matrix.rust_host }}
+          ORG_GRADLE_PROJECT_version: ${{ needs.version.outputs.version }}
+          ORG_GRADLE_PROJECT_group: ${{ vars.GRADLE_GROUP }}
+          ORG_GRADLE_PROJECT_revision: ${{ needs.version.outputs.revision }}
+          ORG_GRADLE_PROJECT_compose.desktop.verbose: true
+          ORG_GRADLE_PROJECT_compose.desktop.mac.sign: ${{ secrets.PROCESSING_SIGNING }}
+          ORG_GRADLE_PROJECT_compose.desktop.mac.signing.identity: ${{ secrets.PROCESSING_SIGNING_IDENTITY }}
+          ORG_GRADLE_PROJECT_compose.desktop.mac.notarization.appleID: ${{ secrets.PROCESSING_APPLE_ID }}
+          ORG_GRADLE_PROJECT_compose.desktop.mac.notarization.password: ${{ secrets.PROCESSING_APP_PASSWORD }}
+          ORG_GRADLE_PROJECT_compose.desktop.mac.notarization.teamID: ${{ secrets.PROCESSING_TEAM_ID }}
+
+      - name: Verify native library architecture
+        env:
+          NATIVE_ARCH: ${{ matrix.native_arch }}
+        run: lipo -verify_arch "$NATIVE_ARCH" libprocessing/target/release/libprocessing.dylib
+
+      - name: Stage release assets
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          ASSET_VERSION: ${{ needs.version.outputs.asset_version }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          mkdir -p release-assets
+          cp "app/build/compose/binaries/main/Processing-${VERSION}.zip" "release-assets/processing-${ASSET_VERSION}-macos-${ARCH}-portable.zip"
+          cp "app/build/compose/binaries/main/dmg/Processing-${VERSION}.dmg" "release-assets/processing-${ASSET_VERSION}-macos-${ARCH}.dmg"
+
+      - name: Upload beta build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: beta-macos-${{ matrix.arch }}
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 7
+
+  release-linux:
+    name: (linux/${{ matrix.arch }}) Package Processing Beta
+    runs-on: ${{ matrix.os }}
+    needs: [version, test]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04-arm
+            arch: aarch64
+            deb: arm64
+          - os: ubuntu-latest
+            arch: x64
+            deb: amd64
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Processing
+        uses: ./.github/actions/setup
+
+      - name: Build with Gradle
+        run: ./gradlew packageDistributionForCurrentOS
+        env:
+          ORG_GRADLE_PROJECT_version: ${{ needs.version.outputs.version }}
+          ORG_GRADLE_PROJECT_group: ${{ vars.GRADLE_GROUP }}
+          ORG_GRADLE_PROJECT_revision: ${{ needs.version.outputs.revision }}
+          ORG_GRADLE_PROJECT_compose.desktop.verbose: true
+
+      - name: Stage release assets
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          ASSET_VERSION: ${{ needs.version.outputs.asset_version }}
+          ARCH: ${{ matrix.arch }}
+          DEB: ${{ matrix.deb }}
+        run: |
+          mkdir -p release-assets
+          cp "app/build/compose/binaries/main/Processing-${VERSION}.zip" "release-assets/processing-${ASSET_VERSION}-linux-${ARCH}-portable.zip"
+          cp "app/build/compose/binaries/main/deb/processing_${VERSION}-1_${DEB}.deb" "release-assets/processing-${ASSET_VERSION}-linux-${ARCH}.deb"
+
+      - name: Upload beta build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: beta-linux-${{ matrix.arch }}
+          path: release-assets/*
+          if-no-files-found: error
+          retention-days: 7
+
+  publish-release:
+    name: Publish beta downloads
+    runs-on: ubuntu-latest
+    needs: [version, test, release-windows, release-macos, release-linux]
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+      TITLE: ${{ needs.version.outputs.release_title }}
+    steps:
+      - name: Collect beta build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: beta-*
+          merge-multiple: true
+          path: release-assets
+
+      - name: Create or resume draft prerelease
+        shell: bash
+        run: |
+          if IS_DRAFT=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null); then
+            if [ "$IS_DRAFT" != "true" ]; then
+              echo "::error::This beta is already published. Use a new beta tag for a new build."
+              exit 1
+            fi
+          else
+            gh release create "$TAG" \
+              --verify-tag \
+              --draft \
+              --prerelease \
+              --latest=false \
+              --title "$TITLE" \
+              --generate-notes
+          fi
+
+      - name: Upload beta downloads
+        run: gh release upload "$TAG" release-assets/* --clobber
+
+      - name: Publish complete prerelease
+        run: gh release edit "$TAG" --draft=false --prerelease --latest=false
