@@ -1,8 +1,17 @@
-name: Releases
+name: Stable 4.x Releases
+# Tag a commit on 4.x with processing-<revision>-4.<minor>.<patch>[-rc<N>].
+# Final releases retain all publishing destinations; RCs are GitHub prereleases.
 on:
   push:
     tags:
-      - 'processing-*'
+      - 'processing-*-4.*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-stable-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   version:
@@ -14,33 +23,49 @@ jobs:
       asset_version: ${{ steps.tag_info.outputs.asset_version }}
       release_title: ${{ steps.tag_info.outputs.release_title }}
     steps:
+      - name: Checkout release source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - name: Extract version and revision
         id: tag_info
         shell: bash
         run: |
-          # Tags are shaped processing-<revision>-<version>[-rc<N>].
-          # A trailing -rc<N> marks a release candidate (a public GitHub
-          # prerelease); without it the tag is a final release.
-          TAG_NAME="${GITHUB_REF#refs/tags/}"
-          REVISION=$(echo "$TAG_NAME" | cut -d'-' -f2)
-          VERSION=$(echo "$TAG_NAME" | cut -d'-' -f3)
-          RC=$(echo "$TAG_NAME" | cut -d'-' -f4)
+          # Accept the historical unnumbered -rc suffix as well as -rc<N>.
+          if [[ ! "$GITHUB_REF_NAME" =~ ^processing-([0-9]+)-(4\.[0-9]+\.[0-9]+)(-rc([1-9][0-9]*)?)?$ ]]; then
+            echo "::error::Expected processing-<revision>-4.<minor>.<patch>[-rc<N>]"
+            exit 1
+          fi
+          REVISION="${BASH_REMATCH[1]}"
+          VERSION="${BASH_REMATCH[2]}"
+          RC="${BASH_REMATCH[3]#-}"
+
+          if ! git merge-base --is-ancestor HEAD origin/4.x; then
+            echo "::error::Stable release tags must point to a commit on 4.x"
+            exit 1
+          fi
+          # The tag supplies the patch version; gradle.properties may lag behind.
+          if ! grep -Eq '^version=4\.' gradle.properties; then
+            echo "::error::Stable releases require a 4.x source version"
+            exit 1
+          fi
 
           # Set outputs for use in later jobs or steps
-          echo "revision=$REVISION" >> $GITHUB_OUTPUT
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          echo "revision=$REVISION" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
           # The packaged version stays numeric (installer formats require it);
           # the RC marker only rides along in the release title and asset names.
           if [ -n "$RC" ]; then
             RC_UPPER=$(echo "$RC" | tr '[:lower:]' '[:upper:]')
-            echo "is_prerelease=true" >> $GITHUB_OUTPUT
-            echo "asset_version=${VERSION}-${RC}" >> $GITHUB_OUTPUT
-            echo "release_title=Processing ${VERSION} ${RC_UPPER}" >> $GITHUB_OUTPUT
+            echo "is_prerelease=true" >> "$GITHUB_OUTPUT"
+            echo "asset_version=${VERSION}-${RC}" >> "$GITHUB_OUTPUT"
+            echo "release_title=Processing ${VERSION} ${RC_UPPER}" >> "$GITHUB_OUTPUT"
           else
-            echo "is_prerelease=false" >> $GITHUB_OUTPUT
-            echo "asset_version=${VERSION}" >> $GITHUB_OUTPUT
-            echo "release_title=Processing ${VERSION}" >> $GITHUB_OUTPUT
+            echo "is_prerelease=false" >> "$GITHUB_OUTPUT"
+            echo "asset_version=${VERSION}" >> "$GITHUB_OUTPUT"
+            echo "release_title=Processing ${VERSION}" >> "$GITHUB_OUTPUT"
           fi
 
   create-draft:
@@ -78,7 +103,7 @@ jobs:
       with:
         repository: processing/processing-website
     - name: Use Node.js 16
-      uses: actions/setup-node@v3
+      uses: actions/setup-node@v4
       with:
         node-version: 16
     - name: Install dependencies
@@ -501,7 +526,7 @@ jobs:
           # not marked "latest" so package-manager watchers ignore them); final
           # releases are marked latest.
           if [ "$IS_PRERELEASE" = "true" ]; then
-            gh release edit "$TAG" --draft=false --prerelease
+            gh release edit "$TAG" --draft=false --prerelease --latest=false
           else
             gh release edit "$TAG" --draft=false --latest
           fi
