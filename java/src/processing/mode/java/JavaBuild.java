@@ -24,7 +24,6 @@ Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
 package processing.mode.java;
 
 import java.io.*;
-import java.nio.file.Files;
 import java.util.*;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
@@ -701,14 +700,27 @@ public class JavaBuild {
     File dotAppFolder = null;
     String jvmRuntime = "";
     String jdkPath = null;
+    File jdkFolder = null;
     if (exportPlatform == PConstants.MACOS) {
       dotAppFolder = new File(destFolder, sketch.getName() + ".app");
 
       File contentsOrig = new File(Platform.getJavaHome(), "../../../..");
+      var resources = System.getProperty("compose.application.resources.dir");
 
       if (embedJava) {
-        File jdkFolder = new File(Platform.getJavaHome(), "../..");
-        String jdkFolderName = jdkFolder.getCanonicalFile().getName();
+        String jdkFolderName;
+        if (resources == null) {
+          jdkFolder = new File(Platform.getJavaHome(), "../..").getCanonicalFile();
+          jdkFolderName = jdkFolder.getName();
+        } else {
+          jdkFolder = new File(resources, "jdk");
+          if (!jdkFolder.isDirectory()) {
+            throw new IOException("Could not find the JDK to embed at " + jdkFolder);
+          }
+          // codesign only accepts a folder in PlugIns as a bundle
+          // if its name has an extension
+          jdkFolderName = "jdk.jdk";
+        }
         jvmRuntime = "<key>JVMRuntime</key>\n    <string>" + jdkFolderName + "</string>";
         jdkPath = new File(dotAppFolder, "Contents/PlugIns/" + jdkFolderName).getAbsolutePath();
       }
@@ -739,7 +751,6 @@ public class JavaBuild {
       writer.println("APPL????");
       writer.flush();
       writer.close();
-      var resources = System.getProperty("compose.application.resources.dir");
       if(resources == null) {
         // Use faster(?) native copy here (also to do sym links)
         if (embedJava) {
@@ -754,18 +765,26 @@ public class JavaBuild {
                 new File(resourcesFolder, "application.icns"));
       }else{
         if(embedJava){
-          try {
-            var jdk = Files.list(new File(resources).toPath())
-                    .filter(Files::isDirectory)
-                    .filter(p -> p.getFileName().toString().startsWith("jdk-"))
-                    .findFirst()
-                    .orElseThrow();
-            var target = new File(contentsFolder, "PlugIns/");
-            target.mkdirs();
-            Util.copyDirNative(jdk.toFile(), target);
-          } catch (IOException e) {
-            e.printStackTrace();
-          }
+          // resources/jdk is a plain JDK home. The app stub loads it from
+          // PlugIns/<JVMRuntime>/Contents/Home, and codesign needs
+          // PlugIns/<JVMRuntime> to be a bundle with an Info.plist.
+          var jdkContents = new File(jdkPath, "Contents");
+          jdkContents.mkdirs();
+          Util.copyDirNative(jdkFolder, new File(jdkContents, "Home"));
+          Util.saveFile("""
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+            <plist version="1.0">
+            <dict>
+              <key>CFBundleIdentifier</key>
+              <string>org.processing.jdk</string>
+              <key>CFBundleInfoDictionaryVersion</key>
+              <string>6.0</string>
+              <key>CFBundlePackageType</key>
+              <string>BNDL</string>
+            </dict>
+            </plist>
+            """, new File(jdkContents, "Info.plist"));
 
           Util.copyDir(new File(resources, "modes/java/application/en.lproj"),
                   new File(contentsFolder, "Resources/en.lproj"));
