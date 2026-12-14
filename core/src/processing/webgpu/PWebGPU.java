@@ -451,34 +451,46 @@ public class PWebGPU {
 
     // ── Lights ──────────────────────────────────────────────────────────
 
-    public static long lightCreateDirectional(long graphicsId, float r, float g, float b, float a, float illuminance) {
+    public static long lightCreateDirectional(long graphicsId, float r, float g, float b, float a, float strength) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment color = allocateColor(arena, r, g, b, a);
-            long id = processing_light_create_directional(graphicsId, color, illuminance);
+            long id = processing_light_create_directional(graphicsId, color, strength);
             checkError();
             return id;
         }
     }
 
     public static long lightCreatePoint(long graphicsId, float r, float g, float b, float a,
-                                        float intensity, float range, float radius) {
+                                        float strength, float reach, float falloff,
+                                        float range, float radius) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment color = allocateColor(arena, r, g, b, a);
-            long id = processing_light_create_point(graphicsId, color, intensity, range, radius);
+            long id = processing_light_create_point(graphicsId, color, strength, reach, falloff, range, radius);
             checkError();
             return id;
         }
     }
 
     public static long lightCreateSpot(long graphicsId, float r, float g, float b, float a,
-                                       float intensity, float range, float radius,
-                                       float innerAngle, float outerAngle) {
+                                       float strength, float reach, float falloff,
+                                       float range, float radius,
+                                       float angle, float softness) {
         try (Arena arena = Arena.ofConfined()) {
             MemorySegment color = allocateColor(arena, r, g, b, a);
-            long id = processing_light_create_spot(graphicsId, color, intensity, range, radius, innerAngle, outerAngle);
+            long id = processing_light_create_spot(graphicsId, color, strength, reach, falloff, range, radius, angle, softness);
             checkError();
             return id;
         }
+    }
+
+    public static void light(long graphicsId, long lightId) {
+        processing_light(graphicsId, lightId);
+        checkError();
+    }
+
+    public static void lightDestroy(long lightId) {
+        processing_light_destroy(lightId);
+        checkError();
     }
 
     // ── Materials ───────────────────────────────────────────────────────
