@@ -9,6 +9,10 @@
             </array>
         </dict>
     </array>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>Sketch needs Bluetooth to talk to BLE devices.</string>
+    <key>NSBluetoothPeripheralUsageDescription</key>
+    <string>Sketch needs Bluetooth to talk to BLE devices.</string>
     <key>NSCameraUsageDescription</key>
     <string>The sketch you're running needs access to your video camera.</string>
     <key>NSMicrophoneUsageDescription</key>
