@@ -157,6 +157,7 @@ public class PGraphicsOpenGL extends PGraphics {
   static public boolean blendEqSupported;
   static public boolean readBufferSupported;
   static public boolean drawBufferSupported;
+  static public boolean shaderStorageSupported;
 
   /** Some hardware limits */
   static public int maxTextureSize;
@@ -1044,6 +1045,55 @@ public class PGraphicsOpenGL extends PGraphics {
       result = 31 * result + glProgram;
       result = 31 * result + glVertex;
       result = 31 * result + glFragment;
+      result = 31 * result + context;
+      return result;
+    }
+  }
+
+
+  protected static class GLResourceBuffer extends Disposable<PBufferOpenGL> {
+    int glId;
+
+    private PGL pgl;
+    final private int context;
+
+    public GLResourceBuffer(PBufferOpenGL buf) {
+      super(buf);
+
+      pgl = buf.pgl.graphics.getPrimaryPGL();
+      pgl.genBuffers(1, intBuffer);
+      buf.glId = intBuffer.get(0);
+
+      this.glId = buf.glId;
+      this.context = buf.context;
+    }
+
+    @Override
+    public void disposeNative() {
+      if (pgl != null) {
+        if (glId != 0) {
+          intBuffer.put(0, glId);
+          pgl.deleteBuffers(1, intBuffer);
+          glId = 0;
+        }
+        pgl = null;
+      }
+    }
+
+    @Override
+    public boolean equals(Object obj) {
+      if (!(obj instanceof GLResourceBuffer)) {
+        return false;
+      }
+      GLResourceBuffer other = (GLResourceBuffer)obj;
+      return other.glId == glId &&
+             other.context == context;
+    }
+
+    @Override
+    public int hashCode() {
+      int result = 17;
+      result = 31 * result + glId;
       result = 31 * result + context;
       return result;
     }
@@ -6859,6 +6909,7 @@ public class PGraphicsOpenGL extends PGraphics {
     anisoSamplingSupported = pgl.hasAnisoSamplingSupport();
     readBufferSupported = pgl.hasReadBuffer();
     drawBufferSupported = pgl.hasDrawBuffer();
+    shaderStorageSupported = pgl.hasShaderStorageBuffers();
 
     try {
       pgl.blendEquation(PGL.FUNC_ADD);
@@ -7004,6 +7055,30 @@ public class PGraphicsOpenGL extends PGraphics {
     } else {
       PGraphics.showWarning(UNKNOWN_SHADER_KIND_ERROR);
     }
+  }
+
+
+  @Override
+  public PBuffer createBuffer(int size) {
+    return new PBufferOpenGL(this, size);
+  }
+
+
+  @Override
+  public PBuffer createBuffer(byte[] data) {
+    return new PBufferOpenGL(this, data);
+  }
+
+
+  @Override
+  public PBuffer createBuffer(float[] data) {
+    return new PBufferOpenGL(this, data);
+  }
+
+
+  @Override
+  public PBuffer createBuffer(int[] data) {
+    return new PBufferOpenGL(this, data);
   }
 
 

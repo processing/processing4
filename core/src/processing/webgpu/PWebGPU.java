@@ -864,6 +864,46 @@ public class PWebGPU {
         return color;
     }
 
+    public static long bufferCreate(long size) {
+        long id = processing_buffer_create(size);
+        checkError();
+        return id;
+    }
+
+    public static long bufferCreateWithData(byte[] data) {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment segment = arena.allocateFrom(java.lang.foreign.ValueLayout.JAVA_BYTE, data);
+            long id = processing_buffer_create_with_data(segment, data.length);
+            checkError();
+            return id;
+        }
+    }
+
+    public static void bufferWrite(long bufferId, byte[] data) {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment segment = arena.allocateFrom(java.lang.foreign.ValueLayout.JAVA_BYTE, data);
+            processing_buffer_write(bufferId, segment, data.length);
+            checkError();
+        }
+    }
+
+    public static void bufferRead(long bufferId, byte[] out) {
+        try (Arena arena = Arena.ofConfined()) {
+            MemorySegment segment = arena.allocate(out.length);
+            long size = processing_buffer_read(bufferId, segment, out.length);
+            checkError();
+            if (size != out.length) {
+                throw new PWebGPUException("buffer is " + size + " bytes, expected " + out.length);
+            }
+            MemorySegment.copy(segment, java.lang.foreign.ValueLayout.JAVA_BYTE, 0, out, 0, out.length);
+        }
+    }
+
+    public static void bufferDestroy(long bufferId) {
+        processing_buffer_destroy(bufferId);
+        checkError();
+    }
+
     private static void checkError() {
         MemorySegment ret = processing_check_error();
         if (ret.equals(NULL)) {

@@ -2007,6 +2007,30 @@ public class PGraphics extends PImage implements PConstants {
   }
 
 
+  public PBuffer createBuffer(int size) {
+    showMissingWarning("createBuffer");
+    return null;
+  }
+
+
+  public PBuffer createBuffer(byte[] data) {
+    showMissingWarning("createBuffer");
+    return null;
+  }
+
+
+  public PBuffer createBuffer(float[] data) {
+    showMissingWarning("createBuffer");
+    return null;
+  }
+
+
+  public PBuffer createBuffer(int[] data) {
+    showMissingWarning("createBuffer");
+    return null;
+  }
+
+
 
   //////////////////////////////////////////////////////////////
 

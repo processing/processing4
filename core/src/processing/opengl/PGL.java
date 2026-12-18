@@ -2313,6 +2313,18 @@ public abstract class PGL {
   }
 
 
+  protected boolean hasShaderStorageBuffers() {
+    int[] version = getGLVersion();
+    if (isES()) {
+      return version[0] > 3 || (version[0] == 3 && version[1] >= 1);
+    }
+    if (version[0] > 4 || (version[0] == 4 && version[1] >= 3)) {
+      return true;
+    }
+    return getString(EXTENSIONS).contains("_shader_storage_buffer_object");
+  }
+
+
   protected int maxSamples() {
     intBuffer.rewind();
     getIntegerv(MAX_SAMPLES, intBuffer);
@@ -2890,6 +2902,7 @@ public abstract class PGL {
   public static int ARRAY_BUFFER;
   public static int ELEMENT_ARRAY_BUFFER;
   public static int PIXEL_PACK_BUFFER;
+  public static int SHADER_STORAGE_BUFFER;
 
   public static int MAX_VERTEX_ATTRIBS;
 
@@ -2900,6 +2913,13 @@ public abstract class PGL {
 
   public static int BUFFER_SIZE;
   public static int BUFFER_USAGE;
+  public static int BUFFER_BINDING;
+
+  public static int SHADER_STORAGE_BLOCK;
+  public static int INVALID_INDEX;
+  public static int MAP_READ_BIT;
+  public static int SHADER_STORAGE_BARRIER_BIT;
+  public static int BUFFER_UPDATE_BARRIER_BIT;
 
   public static int POINTS;
   public static int LINE_STRIP;
@@ -3159,6 +3179,11 @@ public abstract class PGL {
   public abstract ByteBuffer mapBuffer(int target, int access);
   public abstract ByteBuffer mapBufferRange(int target, int offset, int length, int access);
   public abstract void unmapBuffer(int target);
+  public abstract void getBufferSubData(int target, int offset, int size, ByteBuffer data);
+  public abstract void bindBufferBase(int target, int index, int buffer);
+  public abstract int getProgramResourceIndex(int program, int programInterface, String name);
+  public abstract void getProgramResourceiv(int program, int programInterface, int index, int propCount, IntBuffer props, int bufSize, IntBuffer length, IntBuffer params);
+  public abstract void memoryBarrier(int barriers);
 
   //////////////////////////////////////////////////////////////////////////////
 

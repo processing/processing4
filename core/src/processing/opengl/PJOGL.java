@@ -37,6 +37,7 @@ import java.nio.Buffer;
 import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
 import java.nio.IntBuffer;
+import java.nio.charset.StandardCharsets;
 
 import com.jogamp.common.util.VersionNumber;
 import com.jogamp.opengl.GL;
@@ -813,6 +814,7 @@ public class PJOGL extends PGL {
     ARRAY_BUFFER         = GL.GL_ARRAY_BUFFER;
     ELEMENT_ARRAY_BUFFER = GL.GL_ELEMENT_ARRAY_BUFFER;
     PIXEL_PACK_BUFFER    = GL2ES3.GL_PIXEL_PACK_BUFFER;
+    SHADER_STORAGE_BUFFER = GL3ES3.GL_SHADER_STORAGE_BUFFER;
 
     MAX_VERTEX_ATTRIBS  = GL2ES2.GL_MAX_VERTEX_ATTRIBS;
 
@@ -823,6 +825,13 @@ public class PJOGL extends PGL {
 
     BUFFER_SIZE  = GL.GL_BUFFER_SIZE;
     BUFFER_USAGE = GL.GL_BUFFER_USAGE;
+    BUFFER_BINDING = GL3ES3.GL_BUFFER_BINDING;
+
+    SHADER_STORAGE_BLOCK       = GL3ES3.GL_SHADER_STORAGE_BLOCK;
+    INVALID_INDEX              = GL2ES3.GL_INVALID_INDEX;
+    MAP_READ_BIT               = GL.GL_MAP_READ_BIT;
+    SHADER_STORAGE_BARRIER_BIT = GL3ES3.GL_SHADER_STORAGE_BARRIER_BIT;
+    BUFFER_UPDATE_BARRIER_BIT  = GL2ES3.GL_BUFFER_UPDATE_BARRIER_BIT;
 
     POINTS         = GL.GL_POINTS;
     LINE_STRIP     = GL.GL_LINE_STRIP;
@@ -1194,6 +1203,62 @@ public class PJOGL extends PGL {
   @Override
   public void unmapBuffer(int target) {
     gl2.glUnmapBuffer(target);
+  }
+
+  @Override
+  public void getBufferSubData(int target, int offset, int size, ByteBuffer data) {
+    if (gl3 != null) {
+      gl3.glGetBufferSubData(target, offset, size, data);
+    } else if (gl3es3 != null) {
+      ByteBuffer mapped = gl3es3.glMapBufferRange(target, offset, size, MAP_READ_BIT);
+      data.put(mapped);
+      data.rewind();
+      gl3es3.glUnmapBuffer(target);
+    } else {
+      throw new RuntimeException(String.format(MISSING_GLFUNC_ERROR, "glGetBufferSubData()"));
+    }
+  }
+
+  @Override
+  public void bindBufferBase(int target, int index, int buffer) {
+    if (gl3es3 != null) {
+      gl3es3.glBindBufferBase(target, index, buffer);
+    } else {
+      throw new RuntimeException(String.format(MISSING_GLFUNC_ERROR, "glBindBufferBase()"));
+    }
+  }
+
+  @Override
+  public int getProgramResourceIndex(int program, int programInterface, String name) {
+    if (gl3es3 != null) {
+      byte[] bytes = (name + "\0").getBytes(StandardCharsets.UTF_8);
+      return gl3es3.glGetProgramResourceIndex(program, programInterface, bytes, 0);
+    } else {
+      throw new RuntimeException(String.format(MISSING_GLFUNC_ERROR, "glGetProgramResourceIndex()"));
+    }
+  }
+
+  @Override
+  public void getProgramResourceiv(int program, int programInterface, int index, int propCount, IntBuffer props, int bufSize, IntBuffer length, IntBuffer params) {
+    if (gl3es3 != null) {
+      gl3es3.glGetProgramResourceiv(program, programInterface, index, propCount, props, bufSize, length, params);
+    } else {
+      throw new RuntimeException(String.format(MISSING_GLFUNC_ERROR, "glGetProgramResourceiv()"));
+    }
+  }
+
+  @Override
+  public void memoryBarrier(int barriers) {
+    if (gl3es3 != null) {
+      gl3es3.glMemoryBarrier(barriers);
+    } else {
+      throw new RuntimeException(String.format(MISSING_GLFUNC_ERROR, "glMemoryBarrier()"));
+    }
+  }
+
+  @Override
+  protected boolean hasShaderStorageBuffers() {
+    return gl3es3 != null && super.hasShaderStorageBuffers();
   }
 
   //////////////////////////////////////////////////////////////////////////////
