@@ -1,5 +1,6 @@
 package processing.webgpu;
 
+import processing.core.PBuffer;
 import processing.core.PGraphics;
 import processing.core.PImage;
 import processing.core.PShape;
@@ -579,6 +580,26 @@ public class PGraphicsWebGPU extends PGraphics {
     @Override
     public PShape createShape(int type) {
         return new PShapeWebGPU(this, type);
+    }
+
+    @Override
+    public PBuffer createBuffer(int size) {
+        return new PBufferWebGPU(size);
+    }
+
+    @Override
+    public PBuffer createBuffer(byte[] data) {
+        return new PBufferWebGPU(data);
+    }
+
+    @Override
+    public PBuffer createBuffer(float[] data) {
+        return new PBufferWebGPU(data);
+    }
+
+    @Override
+    public PBuffer createBuffer(int[] data) {
+        return new PBufferWebGPU(data);
     }
 
     public void model(long geometryId) {

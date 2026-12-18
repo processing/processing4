@@ -11072,6 +11072,26 @@ public class PApplet implements PConstants {
   }
 
 
+  public PBuffer createBuffer(int size) {
+    return g.createBuffer(size);
+  }
+
+
+  public PBuffer createBuffer(byte[] data) {
+    return g.createBuffer(data);
+  }
+
+
+  public PBuffer createBuffer(float[] data) {
+    return g.createBuffer(data);
+  }
+
+
+  public PBuffer createBuffer(int[] data) {
+    return g.createBuffer(data);
+  }
+
+
   /**
    *
    * Limits the rendering to the boundaries of a rectangle defined
